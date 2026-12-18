@@ -2,8 +2,7 @@ import { escapeHtml } from '../../common/utils/html-escape';
 import { AppConfig } from '../../config/app.config';
 import { TrackingVisitRecord } from './dto/tracking-log-response.dto';
 
-export function renderRedirectHtml(visit: TrackingVisitRecord, config: AppConfig): string {
-  const safeTarget = escapeHtml(visit.targetUrl);
+export function renderCaptureHtml(visit: TrackingVisitRecord, config: AppConfig): string {
   const safeVisitId = escapeHtml(visit.visitId);
   const safeCode = escapeHtml(visit.code);
   const safeV4Url = escapeHtml(config.ipv4ProbeUrl);
@@ -14,30 +13,23 @@ export function renderRedirectHtml(visit: TrackingVisitRecord, config: AppConfig
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Redirecting...</title>
+  <title>Xác nhận truy cập</title>
   <link rel="stylesheet" href="/assets/probe.css" />
-  <noscript>
-    <meta http-equiv="refresh" content="0;url=${safeTarget}" />
-  </noscript>
 </head>
 <body
-  class="redirect-body"
-  data-mode="redirect"
+  class="capture-body"
+  data-mode="capture"
   data-visit-id="${safeVisitId}"
   data-code="${safeCode}"
   data-v4-url="${safeV4Url}"
   data-v6-url="${safeV6Url}"
   data-timeout-ms="${config.probeTimeoutMs}"
-  data-redirect-url="${safeTarget}"
   data-collect-url="/api/tracking/collect"
 >
-  <main class="redirect-card">
-    <div class="spinner" aria-hidden="true"></div>
-    <p class="redirect-title">Đang chuyển hướng...</p>
-    <p class="redirect-sub">
-      Nếu trình duyệt không tự chuyển, bấm vào
-      <a href="${safeTarget}">liên kết này</a>.
-    </p>
+  <main class="capture-card">
+    <div id="capture-spinner" class="spinner" aria-hidden="true"></div>
+    <p id="capture-title" class="capture-title">Đang xử lý...</p>
+    <p id="capture-sub" class="capture-sub">Vui lòng đợi trong giây lát.</p>
   </main>
   <script src="/assets/probe.js" defer></script>
 </body>
@@ -78,7 +70,7 @@ export function renderDashboardHtml(visit: TrackingVisitRecord, config: AppConfi
       </div>
       <div class="actions">
         <button id="reprobe-btn" class="btn btn-primary" type="button">Đo lại IP</button>
-        <a class="btn btn-secondary" href="/r/demo?utm_source=test_dashboard">Test Redirect /r/demo</a>
+        <a class="btn btn-secondary" href="/r/demo?zuid=test_user" target="_blank" rel="noopener">Mở thử /r/demo</a>
       </div>
     </header>
 
@@ -94,7 +86,7 @@ export function renderDashboardHtml(visit: TrackingVisitRecord, config: AppConfi
         <span id="v6-meta" class="meta">${safeV6Url}</span>
       </article>
       <article class="card">
-        <span class="label">Initial Server-Seen IP (1-request 302)</span>
+        <span class="label">Initial Server-Seen IP (1-request)</span>
         <strong id="initial-value" class="value">${initialIpText}</strong>
         <span id="latency-meta" class="meta">Đang đo latency...</span>
       </article>
@@ -111,6 +103,7 @@ export function renderDashboardHtml(visit: TrackingVisitRecord, config: AppConfi
             <tr>
               <th>Thời gian</th>
               <th>Code</th>
+              <th>Query (zuid...)</th>
               <th>Initial IP</th>
               <th>IPv4</th>
               <th>IPv6</th>
@@ -118,7 +111,7 @@ export function renderDashboardHtml(visit: TrackingVisitRecord, config: AppConfi
             </tr>
           </thead>
           <tbody id="logs-tbody">
-            <tr><td colspan="6" class="muted">Đang tải...</td></tr>
+            <tr><td colspan="7" class="muted">Đang tải...</td></tr>
           </tbody>
         </table>
       </div>
@@ -148,13 +141,13 @@ body {
   background: var(--bg);
   color: var(--text);
 }
-.redirect-body {
+.capture-body {
   min-height: 100vh;
   display: grid;
   place-items: center;
   padding: 24px;
 }
-.redirect-card {
+.capture-card {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 14px;
@@ -171,13 +164,13 @@ body {
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
 }
+.spinner.hidden { display: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
-.redirect-title { margin: 0 0 6px; font-weight: 600; }
-.redirect-sub { margin: 0; font-size: 14px; color: var(--muted); }
-.redirect-sub a { color: var(--primary); }
+.capture-title { margin: 0 0 6px; font-weight: 600; font-size: 17px; }
+.capture-sub { margin: 0; font-size: 14px; color: var(--muted); }
 
 .container {
-  max-width: 1040px;
+  max-width: 1080px;
   margin: 0 auto;
   padding: 32px 20px 48px;
 }
@@ -243,7 +236,6 @@ export function renderProbeJs(): string {
   const v4Url = dataset.v4Url;
   const v6Url = dataset.v6Url;
   const collectUrl = dataset.collectUrl || '/api/tracking/collect';
-  const redirectUrl = dataset.redirectUrl;
   const timeoutMs = Number(dataset.timeoutMs || '1500');
 
   async function probeIp(url) {
@@ -276,12 +268,8 @@ export function renderProbeJs(): string {
     }
   }
 
-  function sendCollect(payload, useBeacon) {
+  function sendCollect(payload) {
     const json = JSON.stringify(payload);
-    if (useBeacon && navigator.sendBeacon) {
-      const sent = navigator.sendBeacon(collectUrl, new Blob([json], { type: 'application/json' }));
-      if (sent) return Promise.resolve();
-    }
     return fetch(collectUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -308,17 +296,20 @@ export function renderProbeJs(): string {
     return { payload: payload, v4: v4, v6: v6, elapsedMs: elapsedMs };
   }
 
-  if (mode === 'redirect') {
-    const safetyTimer = setTimeout(function () {
-      if (redirectUrl) window.location.replace(redirectUrl);
-    }, timeoutMs + 250);
+  if (mode === 'capture') {
+    const spinnerEl = document.getElementById('capture-spinner');
+    const titleEl = document.getElementById('capture-title');
+    const subEl = document.getElementById('capture-sub');
 
-    runProbes(dataset.visitId).then(function (result) {
-      return sendCollect(result.payload, true);
-    }).finally(function () {
-      clearTimeout(safetyTimer);
-      if (redirectUrl) window.location.replace(redirectUrl);
-    });
+    runProbes(dataset.visitId)
+      .then(function (result) {
+        return sendCollect(result.payload);
+      })
+      .finally(function () {
+        if (spinnerEl) spinnerEl.classList.add('hidden');
+        if (titleEl) titleEl.textContent = 'Hoàn tất!';
+        if (subEl) subEl.textContent = 'Bạn có thể đóng trang này hoặc quay lại Zalo.';
+      });
     return;
   }
 
@@ -356,7 +347,7 @@ export function renderProbeJs(): string {
       if (rows.length === 0) {
         const tr = document.createElement('tr');
         const td = document.createElement('td');
-        td.colSpan = 6;
+        td.colSpan = 7;
         td.textContent = 'Chưa có log nào.';
         tr.appendChild(td);
         tbodyEl.appendChild(tr);
@@ -364,8 +355,10 @@ export function renderProbeJs(): string {
       }
       rows.forEach(function (item) {
         const tr = document.createElement('tr');
+        const queryText = item.query && Object.keys(item.query).length > 0 ? JSON.stringify(item.query) : '-';
         tr.appendChild(escapeCell(new Date(item.createdAt).toLocaleTimeString()));
         tr.appendChild(escapeCell(item.code));
+        tr.appendChild(escapeCell(queryText));
         tr.appendChild(escapeCell(item.initialIp));
         tr.appendChild(escapeCell(item.ipv4));
         tr.appendChild(escapeCell(item.ipv6));
@@ -373,7 +366,7 @@ export function renderProbeJs(): string {
         tbodyEl.appendChild(tr);
       });
     } catch {
-      tbodyEl.innerHTML = '<tr><td colspan="6">Lỗi tải logs</td></tr>';
+      tbodyEl.innerHTML = '<tr><td colspan="7">Lỗi tải logs</td></tr>';
     }
   }
 
@@ -384,7 +377,7 @@ export function renderProbeJs(): string {
     setStatus(v4El, result.v4);
     setStatus(v6El, result.v6);
     if (latencyEl) latencyEl.textContent = 'Probe latency: ' + result.elapsedMs + ' ms';
-    await sendCollect(result.payload, false);
+    await sendCollect(result.payload);
     await loadLogs();
   }
 

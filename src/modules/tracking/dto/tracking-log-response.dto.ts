@@ -3,7 +3,6 @@ import { IpVersion } from '../../../common/utils/ip-extractor';
 export interface TrackingVisitRecord {
   visitId: string;
   code: string;
-  targetUrl: string;
   initialIp: string | null;
   initialIpVersion: IpVersion | null;
   initialIpSource: string | null;

@@ -5,7 +5,6 @@ export interface AppConfig {
   ipv4ProbeUrl: string;
   ipv6ProbeUrl: string;
   probeTimeoutMs: number;
-  defaultRedirectUrl: string;
 }
 
 function parseBoolean(value: unknown, fallback: boolean): boolean {
@@ -55,7 +54,6 @@ export function validateEnv(env: Record<string, unknown>): Record<string, unknow
     ipv4ProbeUrl: parseHttpUrl(env.IPV4_PROBE_URL, 'https://api4.ipify.org?format=json', 'IPV4_PROBE_URL'),
     ipv6ProbeUrl: parseHttpUrl(env.IPV6_PROBE_URL, 'https://api6.ipify.org?format=json', 'IPV6_PROBE_URL'),
     probeTimeoutMs: parsePositiveInt(env.PROBE_TIMEOUT_MS, 1500, 'PROBE_TIMEOUT_MS', 15000),
-    defaultRedirectUrl: parseHttpUrl(env.DEFAULT_REDIRECT_URL, 'https://upbeauty.vn', 'DEFAULT_REDIRECT_URL'),
   };
 
   return {

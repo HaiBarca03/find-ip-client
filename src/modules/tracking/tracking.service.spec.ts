@@ -25,18 +25,18 @@ describe('TrackingService', () => {
     const service = await createService();
     const initialReq = {
       headers: { 'cf-connecting-ip': '2402:800:6314:1a2b::1', 'user-agent': 'Mozilla/5.0' },
-      query: { utm_source: 'facebook' },
+      query: { zuid: 'zalo_user_123', utm_source: 'zalo_oa' },
       socket: {},
     } as unknown as Request;
 
-    const visit = service.startVisit(initialReq, 'demo', 'https://upbeauty.vn');
+    const visit = service.startVisit(initialReq, 'oa-promo');
     expect(visit.initialIp).toBe('2402:800:6314:1a2b::1');
     expect(visit.ipv6).toBe('2402:800:6314:1a2b::1');
     expect(visit.ipv4).toBeNull();
 
     const updated = service.collectProbeResult(initialReq, {
       visitId: visit.visitId,
-      code: 'demo',
+      code: 'oa-promo',
       ipv4: '203.113.130.5',
       ipv6: '2402:800:6314:1a2b::1',
       probeLatencyMs: 142,
@@ -49,12 +49,6 @@ describe('TrackingService', () => {
 
     const logs = service.listLogs({ limit: 20, offset: 0 });
     expect(logs.meta.total).toBe(1);
-    expect(logs.data[0].query).toEqual({ utm_source: 'facebook' });
-  });
-
-  it('rejects unsafe javascript: redirect query targets and falls back safely', async () => {
-    const service = await createService();
-    expect(service.resolveTargetUrl('demo', 'javascript:alert(1)')).toBe('https://upbeauty.vn');
-    expect(service.resolveTargetUrl('demo', 'https://example.com/landing')).toBe('https://example.com/landing');
+    expect(logs.data[0].query).toEqual({ zuid: 'zalo_user_123', utm_source: 'zalo_oa' });
   });
 });

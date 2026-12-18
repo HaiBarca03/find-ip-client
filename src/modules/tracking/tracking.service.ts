@@ -2,18 +2,12 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Request } from 'express';
-import { sanitizeRedirectUrl } from '../../common/utils/html-escape';
 import { extractClientIp } from '../../common/utils/ip-extractor';
 import { AppConfig } from '../../config/app.config';
 import { CollectTrackingDto } from './dto/collect-tracking.dto';
 import { ListTrackingLogsQueryDto } from './dto/list-tracking-logs.dto';
 import { TrackingLogListResponseDto, TrackingVisitRecord } from './dto/tracking-log-response.dto';
 import { TrackingRepository } from './tracking.repository';
-
-const REDIRECT_TARGETS: Record<string, string> = {
-  demo: 'https://upbeauty.vn',
-  google: 'https://www.google.com',
-};
 
 @Injectable()
 export class TrackingService {
@@ -30,13 +24,7 @@ export class TrackingService {
     return config;
   }
 
-  resolveTargetUrl(code: string, queryTo?: string): string {
-    const appConfig = this.getAppConfig();
-    const mapped = REDIRECT_TARGETS[code] ?? appConfig.defaultRedirectUrl;
-    return sanitizeRedirectUrl(queryTo, mapped);
-  }
-
-  startVisit(req: Request, code: string, targetUrl: string): TrackingVisitRecord {
+  startVisit(req: Request, code: string): TrackingVisitRecord {
     const extracted = extractClientIp(req);
     const now = new Date().toISOString();
     const query: Record<string, string> = {};
@@ -52,7 +40,6 @@ export class TrackingService {
     const record: TrackingVisitRecord = {
       visitId: randomUUID(),
       code,
-      targetUrl,
       initialIp: extracted.ip,
       initialIpVersion: extracted.version,
       initialIpSource: extracted.source,
@@ -94,7 +81,6 @@ export class TrackingService {
     const record: TrackingVisitRecord = {
       visitId: dto.visitId ?? randomUUID(),
       code: dto.code,
-      targetUrl: this.resolveTargetUrl(dto.code),
       initialIp: extracted.ip,
       initialIpVersion: extracted.version,
       initialIpSource: extracted.source,

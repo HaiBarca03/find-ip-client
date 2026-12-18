@@ -16,10 +16,10 @@ import { CollectTrackingDto } from './dto/collect-tracking.dto';
 import { ListTrackingLogsQueryDto } from './dto/list-tracking-logs.dto';
 import { TrackingLogListResponseDto, TrackingVisitRecord } from './dto/tracking-log-response.dto';
 import {
+  renderCaptureHtml,
   renderDashboardHtml,
   renderProbeCss,
   renderProbeJs,
-  renderRedirectHtml,
 } from './tracking.renderer';
 import { TrackingService } from './tracking.service';
 
@@ -32,22 +32,20 @@ export class TrackingController {
   @Header('Cache-Control', 'no-store')
   renderTesterPage(@Req() req: Request): string {
     const config = this.trackingService.getAppConfig();
-    const visit = this.trackingService.startVisit(req, 'self-test', config.defaultRedirectUrl);
+    const visit = this.trackingService.startVisit(req, 'self-test');
     return renderDashboardHtml(visit, config);
   }
 
   @Get('r/:code')
   @Header('Content-Type', 'text/html; charset=utf-8')
   @Header('Cache-Control', 'no-store')
-  handleRedirect(
+  renderCapturePage(
     @Req() req: Request,
     @Param('code') code: string,
-    @Query('to') queryTo?: string,
   ): string {
     const config = this.trackingService.getAppConfig();
-    const targetUrl = this.trackingService.resolveTargetUrl(code, queryTo);
-    const visit = this.trackingService.startVisit(req, code, targetUrl);
-    return renderRedirectHtml(visit, config);
+    const visit = this.trackingService.startVisit(req, code);
+    return renderCaptureHtml(visit, config);
   }
 
   @Get('assets/probe.js')
